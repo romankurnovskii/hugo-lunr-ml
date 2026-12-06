@@ -75,6 +75,14 @@ const CONTENT_PATH = 'content/**';
 const OUTPUT_INDEX_FILE = 'static/search/index.json';
 const OUTPUT_LUNR_INDEX_FILE = 'static/search/lunr-index.json';
 
+// Deterministic, locale-independent path ordering. Glob's traversal order is an
+// implementation detail (it differs between glob major versions and file
+// systems), so index output must never depend on it.
+const byPathAscending = (a, b) => {
+	if (a === b) return 0;
+	return a < b ? -1 : 1;
+};
+
 class HugoIndexer {
 	constructor(options = {}) {
 		this.defaultLanguage = options.defaultLanguage || getSystemLang();
@@ -89,7 +97,7 @@ class HugoIndexer {
 	}
 
 	parseContent(directoryPath) {
-		const files = glob.sync(directoryPath);
+		const files = glob.sync(directoryPath).sort(byPathAscending);
 		for (const file of files) {
 			const stats = fs.lstatSync(file);
 			if (stats.isFile()) {
