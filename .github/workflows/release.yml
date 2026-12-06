@@ -2,13 +2,11 @@ name: Release
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - 'package.json'
+    tags:
+      - 'v*'
   release:
     types: [created]
-  # lets a maintainer verify the release pipeline without a package.json bump
+  # lets a maintainer verify the release pipeline without publishing a package
   workflow_dispatch:
 
 jobs:
@@ -18,12 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # glob 15 needs `20 || >=22` and mocha 12 needs `^20.19.0 || >=22.12.0`,
-        # so Node 18 can no longer run the suite (ERR_REQUIRE_ESM).
         node-version:
           - 24
           - 22
-          - 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -33,9 +28,9 @@ jobs:
       - run: npm test
 
   create-github-release:
-    # A push to main has no tag to release: only run for a real tag ref.
+    # A manual dispatch has no tag to release: only run for a real tag ref.
     # `github.ref` is `refs/tags/vX.Y.Z`, which GitHub rejects as a tag name.
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -52,38 +47,49 @@ jobs:
             gh release create "$tag" --title "Release $tag" --generate-notes
           fi
 
-  publish-deno-jsr:
+  publish-npm:
+    name: Publish to npm
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
     runs-on: ubuntu-latest
-
     permissions:
-      contents: read
       id-token: write
-
+      contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check whether this version is already on JSR
-        id: check
+          registry-url: https://registry.npmjs.org
+      - name: Assert release metadata matches the tag
         shell: bash
         run: |
-          name=$(node -p "require('./deno.json').name")
-          version=$(node -p "require('./deno.json').version")
-          scope=${name#@}; scope=${scope%%/*}
-          pkg=${name##*/}
-          url="https://npm.jsr.io/@jsr/${scope}__${pkg}"
-          versions=$(curl -fsS "$url" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(Object.keys(j.versions||{}).join(" "));});' 2>/dev/null || true)
-          echo "published versions: ${versions:-<none>}"
-          if printf '%s' "$versions" | tr ' ' '\n' | grep -qxF "$version"; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::${name}@${version} is already published on JSR - skipping."
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::${name}@${version} is not on JSR yet - publishing."
+          package_version=$(node -p "require('./package.json').version")
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [[ "$package_version" != "$tag_version" ]]; then
+            echo "::error::package.json version $package_version does not match tag $GITHUB_REF_NAME"
+            exit 1
           fi
-      - run: npm install
-        if: steps.check.outputs.exists != 'true'
+          if [[ -f deno.json ]]; then
+            deno_version=$(node -p "require('./deno.json').version")
+            if [[ "$deno_version" != "$package_version" ]]; then
+              echo "::error::deno.json version $deno_version does not match package.json version $package_version"
+              exit 1
+            fi
+          fi
+      # Trusted publishing alternative: after the one-time trusted-publisher setup
+      # on npmjs.com, remove NODE_AUTH_TOKEN and use the OIDC token for provenance.
       - name: Publish package
-        if: steps.check.outputs.exists != 'true'
-        run: npx jsr publish --allow-slow-types --allow-dirty
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
+      - name: Assert the published version is on npm
+        shell: bash
+        run: |
+          package_name=$(node -p "require('./package.json').name")
+          expected=$(node -p "require('./package.json').version")
+          actual=$(npm view "${package_name}@${expected}" version)
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Expected npm to serve ${package_name}@${expected}, got: ${actual}"
+            exit 1
+          fi

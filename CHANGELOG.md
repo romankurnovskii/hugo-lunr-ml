@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 3.4.0 (2026-12-06)
+
+- Raised the minimum supported Node.js version to 22.12.0, matching Commander's runtime requirement.
+- Made library imports side-effect free: importing the library no longer runs the CLI; the `hugo-lunr-ml` executable is unchanged.
+- Dropped JSR publishing and added tag-gated, test-gated npm publishing with provenance and registry verification.
+
 ## 3.2.7 (2026-01-22)
 
 - Added support for 23 additional languages (ar, da, de, el, es, fi, fr, he, hi, hu, hy, it, ja, kn, ko, nl, no, pt, ro, ru, sv, ta, te, th, tr, vi, zh).
