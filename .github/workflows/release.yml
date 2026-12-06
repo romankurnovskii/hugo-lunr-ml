@@ -8,6 +8,8 @@ on:
       - 'package.json'
   release:
     types: [created]
+  # lets a maintainer verify the release pipeline without a package.json bump
+  workflow_dispatch:
 
 jobs:
   test:
@@ -16,10 +18,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # glob 15 needs `20 || >=22` and mocha 12 needs `^20.19.0 || >=22.12.0`,
+        # so Node 18 can no longer run the suite (ERR_REQUIRE_ESM).
         node-version:
+          - 24
           - 22
           - 20
-          - 18
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -29,19 +33,24 @@ jobs:
       - run: npm test
 
   create-github-release:
-    # needs: publish-deno-jsr
+    # A push to main has no tag to release: only run for a real tag ref.
+    # `github.ref` is `refs/tags/vX.Y.Z`, which GitHub rejects as a tag name.
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Create Release
-        id: create_release
-        uses: actions/create-release@v1
+      - uses: actions/checkout@v7
+      - name: Create release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ github.ref }}
-          release_name: Release ${{ github.ref }}
-          draft: false
-          prerelease: false
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::notice::Release $tag already exists - skipping."
+          else
+            gh release create "$tag" --title "Release $tag" --generate-notes
+          fi
 
   publish-deno-jsr:
     runs-on: ubuntu-latest
@@ -52,6 +61,29 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check whether this version is already on JSR
+        id: check
+        shell: bash
+        run: |
+          name=$(node -p "require('./deno.json').name")
+          version=$(node -p "require('./deno.json').version")
+          scope=${name#@}; scope=${scope%%/*}
+          pkg=${name##*/}
+          url="https://npm.jsr.io/@jsr/${scope}__${pkg}"
+          versions=$(curl -fsS "$url" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(Object.keys(j.versions||{}).join(" "));});' 2>/dev/null || true)
+          echo "published versions: ${versions:-<none>}"
+          if printf '%s' "$versions" | tr ' ' '\n' | grep -qxF "$version"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::${name}@${version} is already published on JSR - skipping."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::${name}@${version} is not on JSR yet - publishing."
+          fi
       - run: npm install
+        if: steps.check.outputs.exists != 'true'
       - name: Publish package
+        if: steps.check.outputs.exists != 'true'
         run: npx jsr publish --allow-slow-types --allow-dirty
