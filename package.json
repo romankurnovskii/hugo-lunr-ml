@@ -18,6 +18,18 @@
 	"bin": {
 		"hugo-lunr-ml": "bin.js"
 	},
+	"files": [
+		"bin.js",
+		"cli.js",
+		"index.js",
+		"utils.js",
+		"index.d.ts",
+		"bin.d.ts",
+		"mod.ts",
+		"README.md",
+		"LICENSE.md",
+		"CHANGELOG.md"
+	],
 	"scripts": {
 		"index": "node bin.js",
 		"lint": "biome check .",
