@@ -3,6 +3,11 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 3.4.1 (2026-12-21)
+
+- Updated dependencies to latest available versions (`glob` 15.0.9, `remove-markdown` 0.8.4).
+- Added a version-already-published guard to the release workflow so re-running it never attempts to republish an existing version.
+
 ## 3.4.0 (2026-12-06)
 
 - Raised the minimum supported Node.js version to 22.12.0, matching Commander's runtime requirement.
