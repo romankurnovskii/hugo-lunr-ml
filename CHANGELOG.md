@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 3.4.2 (2026-12-28)
+
+- Release workflow now publishes via npm OIDC trusted publishing (no long-lived npm token).
+
 ## 3.4.1 (2026-12-21)
 
 - Updated dependencies to latest available versions (`glob` 15.0.9, `remove-markdown` 0.8.4).
