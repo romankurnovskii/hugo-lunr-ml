@@ -57,9 +57,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      # npm OIDC trusted publishing requires npm >= 11.5.1 and Node >= 22.14.0;
+      # Node 22 ships npm 10.x, so the publish job runs on Node 24 (npm 11).
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org
       - name: Assert release metadata matches the tag
         shell: bash
