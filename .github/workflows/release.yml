@@ -90,13 +90,9 @@ jobs:
           else
             echo "should_publish=true" >> "$GITHUB_OUTPUT"
           fi
-      # Trusted publishing alternative: after the one-time trusted-publisher setup
-      # on npmjs.com, remove NODE_AUTH_TOKEN and use the OIDC token for provenance.
       - name: Publish package
         if: steps.check.outputs.should_publish == 'true'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --provenance --access public
+        run: npm publish --access public
       - name: Assert the published version is on npm
         if: steps.check.outputs.should_publish == 'true'
         shell: bash
