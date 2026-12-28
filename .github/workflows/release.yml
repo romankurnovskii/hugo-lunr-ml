@@ -101,8 +101,21 @@ jobs:
         run: |
           package_name=$(node -p "require('./package.json').name")
           expected=$(node -p "require('./package.json').version")
-          actual=$(npm view "${package_name}@${expected}" version)
-          if [[ "$actual" != "$expected" ]]; then
-            echo "::error::Expected npm to serve ${package_name}@${expected}, got: ${actual}"
-            exit 1
-          fi
+          # The registry can briefly 404 right after publish, so poll with a
+          # bounded retry instead of asserting once in the same second.
+          actual=""
+          attempt=1
+          max_attempts=12
+          while [ "$attempt" -le "$max_attempts" ]; do
+            actual=$(npm view "${package_name}@${expected}" version 2>/dev/null || true)
+            echo "Attempt ${attempt}/${max_attempts}: npm serves ${package_name}@${expected} as: ${actual:-<not found>}"
+            if [ "$actual" = "$expected" ]; then
+              exit 0
+            fi
+            if [ "$attempt" -lt "$max_attempts" ]; then
+              sleep 15
+            fi
+            attempt=$((attempt + 1))
+          done
+          echo "::error::Expected npm to serve ${package_name}@${expected}, got: ${actual:-<not found>}"
+          exit 1
